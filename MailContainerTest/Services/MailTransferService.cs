@@ -1,4 +1,6 @@
 ﻿using MailContainerTest.Data;
+using MailContainerTest.Factory;
+using MailContainerTest.Logging;
 using MailContainerTest.Types;
 using System.Configuration;
 
@@ -6,88 +8,57 @@ namespace MailContainerTest.Services
 {
     public class MailTransferService : IMailTransferService
     {
+        private readonly IMailContainerDataStoreFactory _dataStoreFactory;
+        private readonly IMailTransferValidator _validator;
+        private readonly ILogger _logger;
+
+        public MailTransferService(IMailContainerDataStoreFactory dataStoreFactory, IMailTransferValidator validator ,ILogger logger)
+        {
+            _dataStoreFactory = dataStoreFactory ?? throw new ArgumentNullException(nameof(dataStoreFactory));
+            _validator = validator ?? throw new ArgumentNullException(nameof(validator));
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+
+        }
+
         public MakeMailTransferResult MakeMailTransfer(MakeMailTransferRequest request)
         {
-            var dataStoreType = ConfigurationManager.AppSettings["DataStoreType"];
-
-            MailContainer mailContainer = null;
-
-            if (dataStoreType == "Backup")
+            _logger.Information($"Started MakeMailTransfer for {request.SourceMailContainerNumber}");
+            var result = new MakeMailTransferResult() { Success = false };
+            try
             {
-                var mailContainerDataStore = new BackupMailContainerDataStore();
-                mailContainer = mailContainerDataStore.GetMailContainer(request.SourceMailContainerNumber);
+                if (request == null)
+                    return Warning($"Mail Transer Request for {request.SourceMailContainerNumber} is null");
+                    
+                var dataStore = _dataStoreFactory.GetDataStore();
+                var mailContainer = dataStore.GetMailContainer(request.SourceMailContainerNumber);
 
-            } else
-            {
-                var mailContainerDataStore = new MailContainerDataStore();
-                mailContainer = mailContainerDataStore.GetMailContainer(request.SourceMailContainerNumber);
-            }
+                if (mailContainer == null)
+                    return Warning($"Mail container for {request.SourceMailContainerNumber} is not found");
 
-            var result = new MakeMailTransferResult();
+                if (!_validator.IsValid(mailContainer, request))
+                    return Warning($"Mail container is not valid for {request.MailType}");
 
-            switch (request.MailType)
-            {
-                case MailType.StandardLetter:
-                    if (mailContainer == null)
-                    {
-                        result.Success = false;
-                    }
-                    else if (!mailContainer.AllowedMailType.HasFlag(AllowedMailType.StandardLetter))
-                    {
-                        result.Success = false;
-                    }
-                    break;
-
-                case MailType.LargeLetter:
-                    if (mailContainer == null)
-                    {
-                        result.Success = false;
-                    }
-                    else if (!mailContainer.AllowedMailType.HasFlag(AllowedMailType.LargeLetter))
-                    {
-                        result.Success = false;
-                    }
-                    else if (mailContainer.Capacity < request.NumberOfMailItems)
-                    {
-                        result.Success = false;
-                    }
-                    break;
-
-                case MailType.SmallParcel:
-                    if (mailContainer == null)
-                    {
-                        result.Success = false;
-                    }
-                    else if (!mailContainer.AllowedMailType.HasFlag(AllowedMailType.SmallParcel))
-                    {
-                        result.Success = false;
-
-                    }
-                    else if (mailContainer.Status != MailContainerStatus.Operational)
-                    {
-                        result.Success = false;
-                    }
-                    break;
-            }
-
-            if (result.Success)
-            {
                 mailContainer.Capacity -= request.NumberOfMailItems;
+                dataStore.UpdateMailContainer(mailContainer);
 
-                if (dataStoreType == "Backup")
-                {
-                    var mailContainerDataStore = new BackupMailContainerDataStore();
-                    mailContainerDataStore.UpdateMailContainer(mailContainer);
-
-                }
-                else
-                {
-                    var mailContainerDataStore = new MailContainerDataStore();
-                    mailContainerDataStore.UpdateMailContainer(mailContainer);
-                }
+                result.Success = true;
+                _logger.Information($"Finished MakeMailTransfer for {request.SourceMailContainerNumber}");
+                return result;
+            }
+            catch (Exception ex) {
+                _logger.Error("Unexpected error occured while tranfering mail", ex);
+                return result;
             }
 
-            return result;
+            MakeMailTransferResult Warning(string message)
+            {
+                _logger.Warning(message);
+                return result;
+            }
+
         }
+
+
+
     }
 }

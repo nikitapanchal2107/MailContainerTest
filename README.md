@@ -40,3 +40,17 @@ send it back to the recruiter who assigned you the test.
 
 Please either comment the PR or update the readme with any specific comments on any areas that are unfinished, and what you would cover given more time.
 
+Things I have added / changed based on the brief:
+
+- Introduced interfaces for better abstraction and testability.
+- Refactored code to adhere to SOLID principles and improve readability.
+- Added logging and error handling for better traceability of operations.
+- Improved validation logic for container states and mail types.
+- Added unit tests to cover few basic scenarios.
+- Used mocking framework to isolate tests from external dependencies.
+
+Things I would improve with more time:
+
+- Add more unit test and intergration test to cover all funcationality and edge cases.
+- Better error handing and logging mechanism.
+
